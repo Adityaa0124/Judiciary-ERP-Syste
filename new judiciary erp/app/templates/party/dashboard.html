@@ -1,0 +1,78 @@
+{% extends 'base.html' %}
+{% block title %}My Cases — Judiciary ERP{% endblock %}
+{% block breadcrumb %}Client / My Cases{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Welcome, {{ party.name }}</h1>
+        <p class="page-subtitle">Role: {{ party.party_type }}</p>
+    </div>
+</div>
+
+{% if upcoming_alerts %}
+<div class="alert alert-warning">
+    <strong>Upcoming Hearings (Next 7 Days):</strong>
+    {% for a in upcoming_alerts %}
+    {{ a.case_number }} on {{ a.hearing_date }} at {{ a.hearing_time }} ({{ a.courtroom }}){% if not loop.last %}; {% endif %}
+    {% endfor %}
+</div>
+{% endif %}
+
+<div class="stats-grid">
+    <div class="stat-card"><div class="stat-value">{{ cases|length }}</div><div class="stat-label">My Cases</div></div>
+    <div class="stat-card"><div class="stat-value">{{ upcoming_alerts|length }}</div><div class="stat-label">Hearings Next 7 Days</div></div>
+    <div class="stat-card"><div class="stat-value">{{ hearings|length }}</div><div class="stat-label">Total Hearings</div></div>
+</div>
+
+<div class="card">
+    <div class="card-header">My Cases ({{ cases|length }})</div>
+    <div class="table-responsive">
+        <table>
+            <thead>
+                <tr><th>Case #</th><th>Summary</th><th>Type</th><th>Priority</th><th>Judge</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+                {% for c in cases %}
+                <tr>
+                    <td class="tabular"><strong>{{ c.case_number }}</strong></td>
+                    <td>{{ c.description }}</td>
+                    <td>{{ c.case_type }}</td>
+                    <td><span class="badge {% if c.priority_level in ('High', 'Urgent') %}badge-urgent{% else %}badge-progress{% endif %}">{{ c.priority_level }}</span></td>
+                    <td>{{ c.judge_name or '—' }}</td>
+                    <td><span class="badge {% if c.status == 'Pending' %}badge-pending{% elif c.status in ('Closed', 'Dismissed', 'Settled') %}badge-closed{% else %}badge-progress{% endif %}">{{ c.status }}</span></td>
+                    <td><a href="{{ url_for('cases.view_case', case_id=c.case_id) }}" class="btn btn-primary btn-sm">Open</a></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="7" class="text-center text-muted">No cases linked to your account yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">Hearing Schedule</div>
+    <div class="table-responsive">
+        <table>
+            <thead>
+                <tr><th>Date</th><th>Time</th><th>Case #</th><th>Summary</th><th>Courtroom</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+                {% for h in hearings %}
+                <tr>
+                    <td class="tabular">{{ h.hearing_date }}</td>
+                    <td class="tabular">{{ h.hearing_time }}</td>
+                    <td><a href="{{ url_for('cases.view_case', case_id=h.case_id) }}">{{ h.case_number }}</a></td>
+                    <td>{{ h.description }}</td>
+                    <td>{{ h.courtroom or '—' }}</td>
+                    <td><span class="badge {% if h.hearing_status == 'Scheduled' %}badge-scheduled{% elif h.hearing_status == 'Completed' %}badge-completed{% else %}badge-progress{% endif %}">{{ h.hearing_status }}</span></td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="text-center text-muted">No hearings scheduled.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

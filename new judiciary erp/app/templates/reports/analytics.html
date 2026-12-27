@@ -1,0 +1,112 @@
+{% extends 'base.html' %}
+{% block title %}Analytics — Judiciary ERP{% endblock %}
+{% block breadcrumb %}Reports / Analytics{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Analytics &amp; Reports</h1>
+        <p class="page-subtitle">Case distribution, disposal rate, judge workload, and courtroom utilization</p>
+    </div>
+    <div style="display:flex; gap:0.5rem;" class="no-print">
+        {% if session.get('role') in ('Admin', 'Clerk', 'Judge') %}
+        <a href="{{ url_for('reports.export_cases_csv') }}" class="btn btn-success btn-sm">Cases CSV</a>
+        {% endif %}
+        {% if session.get('role') in ('Admin', 'Clerk') %}
+        <a href="{{ url_for('reports.export_audit_csv') }}" class="btn btn-warning btn-sm">Audit CSV</a>
+        {% endif %}
+        <button type="button" onclick="window.print()" class="btn btn-primary btn-sm">Print Report</button>
+    </div>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card"><div class="stat-value">{{ total_cases }}</div><div class="stat-label">Cases in Range</div></div>
+    <div class="stat-card"><div class="stat-value">{{ disposal_rate }}%</div><div class="stat-label">Disposal Rate</div></div>
+    <div class="stat-card"><div class="stat-value">{{ total_hearings }}</div><div class="stat-label">Total Hearings</div></div>
+    <div class="stat-card"><div class="stat-value">{{ judge_workload|length }}</div><div class="stat-label">Active Judges</div></div>
+</div>
+
+<div class="card no-print">
+    <form method="GET" action="{{ url_for('reports.analytics') }}" class="filter-bar">
+        <label style="font-weight:600;">From:</label>
+        <input type="date" name="start" class="form-control" value="{{ start_date }}">
+        <label style="font-weight:600;">To:</label>
+        <input type="date" name="end" class="form-control" value="{{ end_date }}">
+        <button type="submit" class="btn btn-primary btn-sm">Apply Date Range</button>
+        <a href="{{ url_for('reports.analytics') }}" class="btn btn-warning btn-sm">Reset</a>
+    </form>
+</div>
+
+<div class="charts-grid">
+    <div class="card">
+        <div class="card-header">Case Status Distribution</div>
+        <canvas id="statusChart" height="170"></canvas>
+    </div>
+    <div class="card">
+        <div class="card-header">Case Type Distribution</div>
+        <canvas id="typeChart" height="170"></canvas>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">Judge Workload (Cases per Judge)</div>
+    <canvas id="judgeChart" height="95"></canvas>
+</div>
+
+<div class="charts-grid">
+    <div class="card">
+        <div class="card-header">Courtroom Usage (Hearings)</div>
+        <canvas id="courtChart" height="160"></canvas>
+    </div>
+    <div class="card">
+        <div class="card-header">Monthly Filing Trend</div>
+        <canvas id="trendChart" height="160"></canvas>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+if (typeof Chart !== 'undefined') {
+    const palette = ['#881337', '#b45309', '#15803d', '#57534e', '#be123c', '#0369a1', '#6d28d9'];
+    new Chart(document.getElementById('statusChart'), {
+        type: 'doughnut',
+        data: {
+            labels: {{ case_stats | map(attribute='status') | list | tojson }},
+            datasets: [{ data: {{ case_stats | map(attribute='total') | list | tojson }}, backgroundColor: palette }]
+        }
+    });
+    new Chart(document.getElementById('typeChart'), {
+        type: 'bar',
+        data: {
+            labels: {{ case_types | map(attribute='case_type') | list | tojson }},
+            datasets: [{ label: 'Cases', data: {{ case_types | map(attribute='total') | list | tojson }}, backgroundColor: '#881337', borderRadius: 4 }]
+        },
+        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+    });
+    new Chart(document.getElementById('judgeChart'), {
+        type: 'bar',
+        data: {
+            labels: {{ judge_workload | map(attribute='name') | list | tojson }},
+            datasets: [{ label: 'Assigned Cases', data: {{ judge_workload | map(attribute='case_count') | list | tojson }}, backgroundColor: '#15803d', borderRadius: 4 }]
+        },
+        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+    });
+    new Chart(document.getElementById('courtChart'), {
+        type: 'bar',
+        data: {
+            labels: {{ courtroom_usage | map(attribute='room_name') | list | tojson }},
+            datasets: [{ label: 'Hearings', data: {{ courtroom_usage | map(attribute='hearing_count') | list | tojson }}, backgroundColor: '#0369a1', borderRadius: 4 }]
+        },
+        options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+    });
+    new Chart(document.getElementById('trendChart'), {
+        type: 'line',
+        data: {
+            labels: {{ monthly_filings | map(attribute='month') | list | tojson }},
+            datasets: [{ label: 'Cases Filed', data: {{ monthly_filings | map(attribute='total') | list | tojson }}, borderColor: '#881337', backgroundColor: 'rgba(136,19,55,0.1)', fill: true, tension: 0.3 }]
+        },
+        options: { scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,204 @@
+{% extends 'base.html' %}
+{% block title %}Case {{ case.case_number }} — Judiciary ERP{% endblock %}
+{% block breadcrumb %}{{ session.get('role') }} / Case {{ case.case_number }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>
+            Case {{ case.case_number }}
+            <button type="button" class="copy-btn no-print" onclick="copyText('{{ case.case_number }}', this)">Copy</button>
+        </h1>
+        <p class="page-subtitle">{{ case.case_type }} &middot; Filed {{ case.filing_date }} &middot; Judge: {{ case.judge_name or '—' }}</p>
+    </div>
+    <div style="display:flex; gap:0.5rem; align-items:center;" class="no-print">
+        <span class="badge {% if case.status == 'Pending' %}badge-pending{% elif case.status in ('Closed', 'Dismissed', 'Settled') %}badge-closed{% else %}badge-progress{% endif %}">{{ case.status }}</span>
+        <span class="badge {% if case.priority_level in ('High', 'Urgent') %}badge-urgent{% else %}badge-progress{% endif %}">{{ case.priority_level }}</span>
+        <button type="button" onclick="window.print()" class="btn btn-primary btn-sm">Print Summary</button>
+        <a href="{{ url_for(session.get('role').lower() + '.dashboard') if session.get('role') in ('Admin', 'Clerk', 'Judge', 'Lawyer', 'Party') else url_for('auth.login') }}" class="btn btn-warning btn-sm">← Back</a>
+    </div>
+</div>
+
+<div class="tabs-nav no-print">
+    <button type="button" class="tab-btn active" onclick="switchTab('view', 'overview', this)">Overview</button>
+    <button type="button" class="tab-btn" onclick="switchTab('view', 'people', this)">Parties &amp; Lawyers</button>
+    <button type="button" class="tab-btn" onclick="switchTab('view', 'hearings', this)">Hearings ({{ hearings|length }})</button>
+    <button type="button" class="tab-btn" onclick="switchTab('view', 'docs', this)">Documents &amp; Fees</button>
+    <button type="button" class="tab-btn" onclick="switchTab('view', 'orders', this)">Orders &amp; Timeline</button>
+</div>
+
+<div class="tab-panel active" data-tab-group="view" data-tab="overview">
+    <div class="card">
+        <div class="card-header">Case Summary</div>
+        <p>{{ case.description }}</p>
+        <div class="form-row mt-2">
+            <div><strong>Type:</strong> {{ case.case_type }}</div>
+            <div><strong>Filed:</strong> <span class="tabular">{{ case.filing_date }}</span></div>
+            <div><strong>Priority:</strong> {{ case.priority_level }}</div>
+            <div><strong>Judge:</strong> {{ case.judge_name or '—' }}</div>
+        </div>
+    </div>
+
+    {% if session.get('role') == 'Judge' %}
+    <div class="card no-print">
+        <div class="card-header">Record Court Order / Judgment</div>
+        <form method="POST" action="{{ url_for('judge.add_judgment') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="case_id" value="{{ case.case_id }}">
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="outcome">Outcome / Update Status To</label>
+                    <select id="outcome" name="outcome" class="form-control" required>
+                        <option value="Closed">Closed</option>
+                        <option value="Dismissed">Dismissed</option>
+                        <option value="Settled">Settled</option>
+                        <option value="Under Review">Interim Order (Under Review)</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="verdict_date">Order Date</label>
+                    <input type="date" id="verdict_date" name="verdict_date" class="form-control" required>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="summary">Order / Judgment Summary</label>
+                <textarea id="summary" name="summary" class="form-control" rows="3" required placeholder="Enter verdict or court order details"></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Save Order &amp; Update Status</button>
+        </form>
+    </div>
+    {% endif %}
+</div>
+
+<div class="tab-panel" data-tab-group="view" data-tab="people">
+    <div class="charts-grid">
+        <div class="card">
+            <div class="card-header">Parties</div>
+            <ul>
+                {% for p in parties %}
+                <li><strong>{{ p.name }}</strong> <span class="badge badge-progress">{{ p.party_type }}</span></li>
+                {% else %}
+                <li class="text-muted">No parties linked.</li>
+                {% endfor %}
+            </ul>
+        </div>
+        <div class="card">
+            <div class="card-header">Lawyers</div>
+            <ul>
+                {% for l in lawyers %}
+                <li><strong>{{ l.name }}</strong> <span class="text-muted">({{ l.specialization }} &middot; {{ l.bar_registration_number }})</span></li>
+                {% else %}
+                <li class="text-muted">No lawyers linked.</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</div>
+
+<div class="tab-panel" data-tab-group="view" data-tab="hearings">
+    <div class="card">
+        <div class="card-header">Hearings</div>
+        <div class="table-responsive">
+            <table>
+                <thead><tr><th>Date</th><th>Time</th><th>Courtroom</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for h in hearings %}
+                    <tr>
+                        <td class="tabular">{{ h.hearing_date }}</td>
+                        <td class="tabular">{{ h.hearing_time }}</td>
+                        <td>{{ h.courtroom }}</td>
+                        <td><span class="badge badge-scheduled">{{ h.hearing_status }}</span></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" class="text-center text-muted">No hearings scheduled.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="tab-panel" data-tab-group="view" data-tab="docs">
+    <div class="card">
+        <div class="card-header">Case Documents</div>
+        <div class="table-responsive">
+            <table>
+                <thead><tr><th>Title</th><th>File</th><th>Uploaded By</th><th>Action</th></tr></thead>
+                <tbody>
+                    {% for d in documents %}
+                    <tr>
+                        <td>{{ d.title }}</td>
+                        <td>{{ d.original_filename }}</td>
+                        <td>{{ d.uploaded_by }}</td>
+                        <td><a href="{{ url_for('cases.download_document', doc_id=d.document_id) }}" class="btn btn-primary btn-sm">Download</a></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" class="text-center text-muted">No documents uploaded yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    {% if payments %}
+    <div class="card">
+        <div class="card-header">Court Fees &amp; Receipts</div>
+        <div class="table-responsive">
+            <table>
+                <thead><tr><th>Description</th><th>Amount</th><th>Status</th><th>Receipt #</th><th>Date</th></tr></thead>
+                <tbody>
+                    {% for pay in payments %}
+                    <tr>
+                        <td>{{ pay.description }}</td>
+                        <td class="tabular">₹{{ '%.2f'|format(pay.amount) }}</td>
+                        <td><span class="badge {% if pay.status == 'Paid' %}badge-completed{% else %}badge-pending{% endif %}">{{ pay.status }}</span></td>
+                        <td class="tabular">{{ pay.receipt_number or '—' }}</td>
+                        <td class="tabular">{{ pay.payment_date or '—' }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<div class="tab-panel" data-tab-group="view" data-tab="orders">
+    {% if judgments %}
+    <div class="card">
+        <div class="card-header">Orders &amp; Judgments</div>
+        <div class="table-responsive">
+            <table>
+                <thead><tr><th>Date</th><th>Outcome</th><th>Judge</th><th>Summary</th></tr></thead>
+                <tbody>
+                    {% for jg in judgments %}
+                    <tr>
+                        <td class="tabular">{{ jg.verdict_date }}</td>
+                        <td><span class="badge badge-closed">{{ jg.outcome }}</span></td>
+                        <td>{{ jg.judge_name }}</td>
+                        <td>{{ jg.summary }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="card">
+        <div class="card-header">Case Activity Timeline</div>
+        {% if status_history %}
+        <div class="timeline">
+            {% for log in status_history %}
+            <div class="timeline-item">
+                <div class="timeline-date tabular">{{ log.update_date }}</div>
+                <div><span class="badge badge-progress">{{ log.status }}</span> {{ log.remarks or '' }}</div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-muted">No status updates recorded yet.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
