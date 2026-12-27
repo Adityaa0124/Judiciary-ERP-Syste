@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Server Error — Judiciary ERP</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="card" style="max-width:520px; margin:5rem auto; text-align:center;">
+        <h1 style="font-size:3rem; color:var(--danger);">500</h1>
+        <p style="margin:0.75rem 0 1.5rem; color:var(--text-secondary);">Something went wrong on the server. Please try again.</p>
+        <a href="{{ url_for('auth.login') }}" class="btn btn-primary">Back to Home</a>
+    </div>
+</body>
+</html>

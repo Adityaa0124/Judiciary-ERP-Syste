@@ -1,0 +1,201 @@
+{% extends 'base.html' %}
+{% block title %}Clerk Workspace — Judiciary ERP{% endblock %}
+{% block breadcrumb %}Clerk / Cases{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Cases Workspace</h1>
+        <p class="page-subtitle">Register new cases, assign judges, and manage court schedules</p>
+    </div>
+    <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+        <a href="{{ url_for('clerk.cause_list') }}" class="btn btn-warning btn-sm">Cause List</a>
+        <a href="{{ url_for('reports.export_cases_csv') }}" class="btn btn-warning btn-sm">Export CSV</a>
+        <button type="button" class="btn btn-primary btn-sm" onclick="openModal('newCaseModal')">+ Register New Case</button>
+    </div>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card"><div class="stat-value">{{ kpis.total or 0 }}</div><div class="stat-label">Total Cases</div></div>
+    <div class="stat-card"><div class="stat-value">{{ kpis.pending_cnt or 0 }}</div><div class="stat-label">Pending Cases</div></div>
+    <div class="stat-card"><div class="stat-value">{{ kpis.urgent_cnt or 0 }}</div><div class="stat-label">High / Urgent Priority</div></div>
+    <div class="stat-card"><div class="stat-value">{{ today_hearings }}</div><div class="stat-label">Hearings Today</div></div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <span>Case Directory ({{ total_cases }})</span>
+    </div>
+
+    <!-- Quick Filter Chips -->
+    <div class="chip-bar">
+        <a href="{{ url_for('clerk.dashboard') }}" class="chip {% if not status_filter and not priority_filter %}active{% endif %}">All</a>
+        <a href="{{ url_for('clerk.dashboard', status='Pending') }}" class="chip {% if status_filter == 'Pending' %}active{% endif %}">Pending</a>
+        <a href="{{ url_for('clerk.dashboard', status='Hearing Scheduled') }}" class="chip {% if status_filter == 'Hearing Scheduled' %}active{% endif %}">Hearing Scheduled</a>
+        <a href="{{ url_for('clerk.dashboard', status='In Progress') }}" class="chip {% if status_filter == 'In Progress' %}active{% endif %}">In Progress</a>
+        <a href="{{ url_for('clerk.dashboard', priority='Urgent') }}" class="chip {% if priority_filter == 'Urgent' %}active{% endif %}">Urgent</a>
+        <a href="{{ url_for('clerk.dashboard', status='Closed') }}" class="chip {% if status_filter == 'Closed' %}active{% endif %}">Closed</a>
+    </div>
+
+    <form method="GET" action="{{ url_for('clerk.dashboard') }}" class="filter-bar" style="margin-bottom:1rem;">
+        <input type="text" name="q" class="form-control" value="{{ q }}" placeholder="Search case number or keyword...">
+        <select name="status" class="form-control">
+            <option value="">All Statuses</option>
+            {% for st in case_statuses %}
+            <option value="{{ st }}" {% if status_filter == st %}selected{% endif %}>{{ st }}</option>
+            {% endfor %}
+        </select>
+        <select name="case_type" class="form-control">
+            <option value="">All Types</option>
+            {% for ct in case_types %}
+            <option value="{{ ct }}" {% if type_filter == ct %}selected{% endif %}>{{ ct }}</option>
+            {% endfor %}
+        </select>
+        <select name="priority" class="form-control">
+            <option value="">All Priorities</option>
+            {% for pr in priority_levels %}
+            <option value="{{ pr }}" {% if priority_filter == pr %}selected{% endif %}>{{ pr }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+        <a href="{{ url_for('clerk.dashboard') }}" class="btn btn-warning btn-sm">Reset</a>
+    </form>
+
+    <div class="table-responsive">
+        <table>
+            <thead>
+                <tr>
+                    <th>Case #</th>
+                    <th>Summary</th>
+                    <th>Type</th>
+                    <th>Priority</th>
+                    <th>Status</th>
+                    <th>Filed</th>
+                    <th>Assigned Judge</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in cases %}
+                <tr>
+                    <td class="tabular">
+                        <strong>{{ c.case_number }}</strong>
+                        <button type="button" class="copy-btn" onclick="copyText('{{ c.case_number }}', this)">Copy</button>
+                    </td>
+                    <td>{{ c.description }}</td>
+                    <td>{{ c.case_type }}</td>
+                    <td><span class="badge {% if c.priority_level in ('High', 'Urgent') %}badge-urgent{% else %}badge-progress{% endif %}">{{ c.priority_level }}</span></td>
+                    <td>
+                        {% if c.status == 'Pending' %}
+                        <span class="badge badge-pending">{{ c.status }}</span>
+                        {% elif c.status in ('In Progress', 'Hearing Scheduled', 'Under Review') %}
+                        <span class="badge badge-progress">{{ c.status }}</span>
+                        {% else %}
+                        <span class="badge badge-closed">{{ c.status }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="tabular">{{ c.filing_date }}</td>
+                    <td>{{ c.judge_name or '—' }}</td>
+                    <td>
+                        <a href="{{ url_for('clerk.case_details', case_id=c.case_id) }}" class="btn btn-primary btn-sm">Open</a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="8" class="text-center text-muted">No cases match your filters. Click "+ Register New Case" to add one.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if total_pages > 1 %}
+    <div class="pagination">
+        {% if page > 1 %}
+        <a href="{{ url_for('clerk.dashboard', page=page-1, q=q, status=status_filter, case_type=type_filter, priority=priority_filter) }}" class="btn btn-warning btn-sm">← Prev</a>
+        {% endif %}
+        <span>Page {{ page }} of {{ total_pages }}</span>
+        {% if page < total_pages %}
+        <a href="{{ url_for('clerk.dashboard', page=page+1, q=q, status=status_filter, case_type=type_filter, priority=priority_filter) }}" class="btn btn-warning btn-sm">Next →</a>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+<!-- Register New Case Modal -->
+<div class="modal-backdrop" id="newCaseModal">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h3>Register New Case</h3>
+            <button type="button" class="toast-close" onclick="closeModal('newCaseModal')">&times;</button>
+        </div>
+        <form method="POST" action="{{ url_for('clerk.register_case') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="case_number">Case Number</label>
+                    <input type="text" id="case_number" name="case_number" class="form-control" placeholder="e.g., CIV/2026/001" required>
+                </div>
+                <div class="form-group">
+                    <label for="case_type">Case Type</label>
+                    <select id="case_type" name="case_type" class="form-control" required>
+                        <option value="">— Select Type —</option>
+                        {% for ct in case_types %}
+                        <option value="{{ ct }}">{{ ct }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="filing_date">Filing Date</label>
+                    <input type="date" id="filing_date" name="filing_date" class="form-control" required>
+                </div>
+                <div class="form-group">
+                    <label for="priority_level">Priority</label>
+                    <select id="priority_level" name="priority_level" class="form-control" required>
+                        {% for pr in priority_levels %}
+                        <option value="{{ pr }}" {% if pr == 'Medium' %}selected{% endif %}>{{ pr }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="description">Case Summary / Description</label>
+                <textarea id="description" name="description" class="form-control" rows="3" placeholder="Brief summary of the case" required></textarea>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="judge_id">Assign Judge (Required)</label>
+                    <select id="judge_id" name="judge_id" class="form-control" required>
+                        <option value="">— Select Judge —</option>
+                        {% for j in all_judges %}
+                        <option value="{{ j.judge_id }}">{{ j.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="party_id">Link Party (Optional)</label>
+                    <select id="party_id" name="party_id" class="form-control">
+                        <option value="">— Select Party —</option>
+                        {% for p in all_parties %}
+                        <option value="{{ p.party_id }}">{{ p.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="lawyer_id">Link Lawyer (Optional)</label>
+                    <select id="lawyer_id" name="lawyer_id" class="form-control">
+                        <option value="">— Select Lawyer —</option>
+                        {% for l in all_lawyers %}
+                        <option value="{{ l.lawyer_id }}">{{ l.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:0.5rem;">
+                <button type="button" class="btn btn-warning" onclick="closeModal('newCaseModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary">Save Case</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

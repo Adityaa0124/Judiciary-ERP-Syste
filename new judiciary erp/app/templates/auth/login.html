@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign In — Judiciary ERP</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</head>
+<body>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="toast-stack">
+        {% for category, message in messages %}
+        <div class="toast toast-{{ category }}">
+            <span>{{ message }}</span>
+            <button type="button" class="toast-close" onclick="this.parentElement.remove()">&times;</button>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endwith %}
+
+    <div class="auth-split">
+        <div class="auth-brand-panel">
+            <h1>⚖️ Judiciary ERP</h1>
+            <p>A clean, unified portal for court clerks, judges, lawyers, and citizens to track cases, hearings, documents, and orders.</p>
+            <ul>
+                <li>• Instant access to case status, courtrooms, and hearing dates</li>
+                <li>• Secure document sharing, fee receipts, and order history</li>
+                <li>• Role-based workspaces tailored to every court participant</li>
+            </ul>
+        </div>
+
+        <div class="auth-form-panel">
+            <div class="login-card">
+                <h2>Welcome back</h2>
+                <p class="subtitle">Sign in with your Judiciary ERP credentials</p>
+
+                <form method="POST" action="{{ url_for('auth.login') }}" autocomplete="off">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="form-group">
+                        <label for="username">Username</label>
+                        <input type="text" id="username" name="username" class="form-control"
+                               placeholder="Enter your username" autocomplete="off"
+                               readonly onfocus="this.removeAttribute('readonly');" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="password">Password</label>
+                        <div class="password-wrap">
+                            <input type="password" id="password" name="password" class="form-control"
+                                   placeholder="Enter your password" autocomplete="new-password"
+                                   readonly onfocus="this.removeAttribute('readonly');" required>
+                            <button type="button" class="pw-toggle" onclick="togglePassword('password', this)">Show</button>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary" style="width:100%; margin-top:0.5rem;">Sign In</button>
+                </form>
+
+                <p style="text-align:center; margin-top:1.1rem; font-size:0.86rem; color:var(--text-secondary);">
+                    New client or party? <a href="{{ url_for('auth.register') }}">Create a Client Account</a>
+                </p>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

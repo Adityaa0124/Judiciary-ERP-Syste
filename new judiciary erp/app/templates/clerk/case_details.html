@@ -1,0 +1,369 @@
+{% extends 'base.html' %}
+{% block title %}Case {{ case.case_number }} — Judiciary ERP{% endblock %}
+{% block breadcrumb %}Clerk / Cases / {{ case.case_number }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>
+            Case {{ case.case_number }}
+            <button type="button" class="copy-btn no-print" onclick="copyText('{{ case.case_number }}', this)">Copy</button>
+        </h1>
+        <p class="page-subtitle">
+            {{ case.case_type }} &middot; Filed {{ case.filing_date }} &middot; Judge: {{ case.judge_name or 'Unassigned' }}
+        </p>
+    </div>
+    <div style="display:flex; gap:0.5rem; align-items:center;" class="no-print">
+        <span class="badge {% if case.status == 'Pending' %}badge-pending{% elif case.status in ('Closed', 'Dismissed', 'Settled') %}badge-closed{% else %}badge-progress{% endif %}">{{ case.status }}</span>
+        <span class="badge {% if case.priority_level in ('High', 'Urgent') %}badge-urgent{% else %}badge-progress{% endif %}">{{ case.priority_level }}</span>
+        <button type="button" onclick="window.print()" class="btn btn-primary btn-sm">Print Summary</button>
+        <a href="{{ url_for('clerk.dashboard') }}" class="btn btn-warning btn-sm">← All Cases</a>
+    </div>
+</div>
+
+<div class="tabs-nav no-print">
+    <button type="button" class="tab-btn active" onclick="switchTab('case', 'overview', this)">Overview</button>
+    <button type="button" class="tab-btn" onclick="switchTab('case', 'people', this)">Parties &amp; Lawyers ({{ parties|length + lawyers|length }})</button>
+    <button type="button" class="tab-btn" onclick="switchTab('case', 'hearings', this)">Hearings ({{ hearings|length }})</button>
+    <button type="button" class="tab-btn" onclick="switchTab('case', 'docs', this)">Documents &amp; Fees ({{ documents|length + payments|length }})</button>
+    <button type="button" class="tab-btn" onclick="switchTab('case', 'history', this)">Orders &amp; Timeline</button>
+</div>
+
+<!-- Tab 1: Overview -->
+<div class="tab-panel active" data-tab-group="case" data-tab="overview">
+    <div class="card">
+        <div class="card-header">Case Details</div>
+        <p>{{ case.description }}</p>
+        <div class="form-row mt-2">
+            <div><strong>Case Type:</strong> {{ case.case_type }}</div>
+            <div><strong>Filing Date:</strong> <span class="tabular">{{ case.filing_date }}</span></div>
+            <div><strong>Priority:</strong> {{ case.priority_level }}</div>
+            <div><strong>Assigned Judge:</strong> {{ case.judge_name or 'Not assigned' }}</div>
+        </div>
+    </div>
+
+    <div class="charts-grid no-print">
+        <div class="card">
+            <div class="card-header">Update Case Details</div>
+            <form method="POST" action="{{ url_for('clerk.edit_case', case_id=case.case_id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Case Type</label>
+                        <select name="case_type" class="form-control" required>
+                            {% for ct in case_types %}
+                            <option value="{{ ct }}" {% if case.case_type == ct %}selected{% endif %}>{{ ct }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Priority</label>
+                        <select name="priority_level" class="form-control" required>
+                            {% for pr in priority_levels %}
+                            <option value="{{ pr }}" {% if case.priority_level == pr %}selected{% endif %}>{{ pr }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Description</label>
+                    <textarea name="description" class="form-control" rows="2" required>{{ case.description }}</textarea>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Save Changes</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <div class="card-header">Reassign Judge</div>
+            <form method="POST" action="{{ url_for('clerk.assign_judge') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="case_id" value="{{ case.case_id }}">
+                <div class="form-group">
+                    <label for="judge_id">Select Judge</label>
+                    <select id="judge_id" name="judge_id" class="form-control" required>
+                        <option value="">— Select Judge —</option>
+                        {% for j in all_judges %}
+                        <option value="{{ j.judge_id }}" {% if case.judge_id == j.judge_id %}selected{% endif %}>{{ j.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Update Judge</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Tab 2: Parties & Lawyers -->
+<div class="tab-panel" data-tab-group="case" data-tab="people">
+    <div class="charts-grid">
+        <div class="card">
+            <div class="card-header">Linked Parties</div>
+            <div class="table-responsive">
+                <table>
+                    <thead><tr><th>Name</th><th>Type</th><th class="no-print">Action</th></tr></thead>
+                    <tbody>
+                        {% for p in parties %}
+                        <tr>
+                            <td><strong>{{ p.name }}</strong><br><span class="text-muted">{{ p.email or 'No email' }}</span></td>
+                            <td><span class="badge badge-progress">{{ p.party_type }}</span></td>
+                            <td class="no-print">
+                                <form method="POST" action="{{ url_for('clerk.unlink_party') }}" onsubmit="return confirm('Unlink {{ p.name }} from this case?');">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="case_id" value="{{ case.case_id }}">
+                                    <input type="hidden" name="party_id" value="{{ p.party_id }}">
+                                    <button type="submit" class="btn btn-danger btn-sm">Unlink</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="3" class="text-center text-muted">No parties linked yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <form method="POST" action="{{ url_for('clerk.link_party') }}" class="mt-2 no-print" style="display:flex; gap:0.5rem;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="case_id" value="{{ case.case_id }}">
+                <select name="party_id" class="form-control" required>
+                    <option value="">— Add Party —</option>
+                    {% for p in all_parties %}
+                    <option value="{{ p.party_id }}">{{ p.name }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-success btn-sm">Link</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <div class="card-header">Linked Lawyers</div>
+            <div class="table-responsive">
+                <table>
+                    <thead><tr><th>Name</th><th>Specialization</th><th class="no-print">Action</th></tr></thead>
+                    <tbody>
+                        {% for l in lawyers %}
+                        <tr>
+                            <td><strong>{{ l.name }}</strong><br><span class="text-muted">{{ l.bar_registration_number }}</span></td>
+                            <td><span class="badge badge-progress">{{ l.specialization }}</span></td>
+                            <td class="no-print">
+                                <form method="POST" action="{{ url_for('clerk.unlink_lawyer') }}" onsubmit="return confirm('Unlink {{ l.name }} from this case?');">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <input type="hidden" name="case_id" value="{{ case.case_id }}">
+                                    <input type="hidden" name="lawyer_id" value="{{ l.lawyer_id }}">
+                                    <button type="submit" class="btn btn-danger btn-sm">Unlink</button>
+                                </form>
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="3" class="text-center text-muted">No lawyers linked yet.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <form method="POST" action="{{ url_for('clerk.link_lawyer') }}" class="mt-2 no-print" style="display:flex; gap:0.5rem;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="case_id" value="{{ case.case_id }}">
+                <select name="lawyer_id" class="form-control" required>
+                    <option value="">— Add Lawyer —</option>
+                    {% for l in all_lawyers %}
+                    <option value="{{ l.lawyer_id }}">{{ l.name }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="btn btn-success btn-sm">Link</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Tab 3: Hearings -->
+<div class="tab-panel" data-tab-group="case" data-tab="hearings">
+    <div class="card">
+        <div class="card-header">Scheduled Hearings</div>
+        <div class="table-responsive">
+            <table>
+                <thead><tr><th>Date</th><th>Time</th><th>Courtroom</th><th>Status</th><th class="no-print">Manage</th></tr></thead>
+                <tbody>
+                    {% for h in hearings %}
+                    <tr>
+                        <td class="tabular">{{ h.hearing_date }}</td>
+                        <td class="tabular">{{ h.hearing_time }}</td>
+                        <td>{{ h.courtroom }}</td>
+                        <td><span class="badge {% if h.hearing_status == 'Scheduled' %}badge-scheduled{% elif h.hearing_status == 'Completed' %}badge-completed{% else %}badge-progress{% endif %}">{{ h.hearing_status }}</span></td>
+                        <td class="no-print" style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                            <form method="POST" action="{{ url_for('clerk.update_hearing') }}" style="display:flex; gap:0.3rem; flex-wrap:wrap; align-items:center;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="case_id" value="{{ case.case_id }}">
+                                <input type="hidden" name="hearing_id" value="{{ h.hearing_id }}">
+                                <input type="date" name="hearing_date" value="{{ h.hearing_date }}" class="form-control" style="width:auto;" required>
+                                <input type="time" name="hearing_time" value="{{ fmt_time(h.hearing_time) }}" class="form-control" style="width:auto;" required>
+                                <select name="courtroom" class="form-control" style="width:auto;" required>
+                                    {% for cr in courtrooms %}
+                                    <option value="{{ cr }}" {% if h.courtroom == cr %}selected{% endif %}>{{ cr }}</option>
+                                    {% endfor %}
+                                </select>
+                                <select name="hearing_status" class="form-control" style="width:auto;" required>
+                                    {% for hs in hearing_statuses %}
+                                    <option value="{{ hs }}" {% if h.hearing_status == hs %}selected{% endif %}>{{ hs }}</option>
+                                    {% endfor %}
+                                </select>
+                                <button type="submit" class="btn btn-warning btn-sm">Save</button>
+                            </form>
+                            <form method="POST" action="{{ url_for('clerk.delete_hearing') }}" onsubmit="return confirm('Delete this hearing?');" style="display:inline;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="case_id" value="{{ case.case_id }}">
+                                <input type="hidden" name="hearing_id" value="{{ h.hearing_id }}">
+                                <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="5" class="text-center text-muted">No hearings scheduled yet. Use the form below to book a courtroom.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="mt-2 no-print">
+            <h4 style="margin-bottom:0.65rem;">Book New Hearing</h4>
+            <form method="POST" action="{{ url_for('clerk.schedule_hearing') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="case_id" value="{{ case.case_id }}">
+                <div class="form-row">
+                    <div class="form-group"><label>Date</label><input type="date" name="hearing_date" class="form-control" required></div>
+                    <div class="form-group"><label>Time</label><input type="time" name="hearing_time" class="form-control" required></div>
+                    <div class="form-group">
+                        <label>Courtroom</label>
+                        <select name="courtroom" class="form-control" required>
+                            <option value="">— Select Courtroom —</option>
+                            {% for cr in courtrooms %}
+                            <option value="{{ cr }}">{{ cr }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Schedule Hearing</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Tab 4: Documents & Fees -->
+<div class="tab-panel" data-tab-group="case" data-tab="docs">
+    <div class="card">
+        <div class="card-header">Case Documents</div>
+        <div class="table-responsive">
+            <table>
+                <thead><tr><th>Title</th><th>File Name</th><th>Uploaded By</th><th>Action</th></tr></thead>
+                <tbody>
+                    {% for d in documents %}
+                    <tr>
+                        <td><strong>{{ d.title }}</strong></td>
+                        <td>{{ d.original_filename }}</td>
+                        <td>{{ d.uploaded_by }}</td>
+                        <td><a href="{{ url_for('cases.download_document', doc_id=d.document_id) }}" class="btn btn-primary btn-sm">Download</a></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" class="text-center text-muted">No documents uploaded yet. Upload an FIR, petition, or evidence file below.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <form method="POST" action="{{ url_for('clerk.upload_document', case_id=case.case_id) }}" enctype="multipart/form-data" class="mt-2 no-print">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-group">
+                <label>Document Title</label>
+                <input type="text" name="title" class="form-control" placeholder="e.g., FIR Copy, Petition PDF, Evidence Photo" required>
+            </div>
+            <div class="dropzone form-group">
+                <input type="file" name="file" style="display:none;" required>
+                <div class="dropzone-label">Click or drag &amp; drop a file here (PDF, DOC, DOCX, TXT, PNG, JPG — max 10 MB)</div>
+            </div>
+            <button type="submit" class="btn btn-success btn-sm">Upload Document</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <div class="card-header">Court Fees &amp; Payments</div>
+        <div class="table-responsive">
+            <table>
+                <thead><tr><th>Description</th><th>Amount</th><th>Status</th><th>Receipt #</th><th>Date</th><th class="no-print">Action</th></tr></thead>
+                <tbody>
+                    {% for pay in payments %}
+                    <tr>
+                        <td>{{ pay.description }}</td>
+                        <td class="tabular">₹{{ '%.2f'|format(pay.amount) }}</td>
+                        <td><span class="badge {% if pay.status == 'Paid' %}badge-completed{% else %}badge-pending{% endif %}">{{ pay.status }}</span></td>
+                        <td class="tabular">{{ pay.receipt_number or '—' }}</td>
+                        <td class="tabular">{{ pay.payment_date or '—' }}</td>
+                        <td class="no-print">
+                            {% if pay.status != 'Paid' %}
+                            <form method="POST" action="{{ url_for('clerk.mark_payment_paid', payment_id=pay.payment_id) }}" style="display:inline;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="case_id" value="{{ case.case_id }}">
+                                <button type="submit" class="btn btn-success btn-sm">Mark Paid</button>
+                            </form>
+                            {% else %}
+                            <span class="text-muted">Settled</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" class="text-center text-muted">No fee records added yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <form method="POST" action="{{ url_for('clerk.add_payment', case_id=case.case_id) }}" class="mt-2 no-print">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-row">
+                <div class="form-group"><label>Fee Description</label><input type="text" name="description" class="form-control" placeholder="e.g., Filing Fee" required></div>
+                <div class="form-group"><label>Amount (₹)</label><input type="number" step="0.01" min="0" name="amount" class="form-control" required></div>
+                <div class="form-group">
+                    <label>Status</label>
+                    <select name="status" class="form-control"><option value="Pending">Pending</option><option value="Paid">Paid</option></select>
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Add Fee Record</button>
+        </form>
+    </div>
+</div>
+
+<!-- Tab 5: Orders & Timeline -->
+<div class="tab-panel" data-tab-group="case" data-tab="history">
+    {% if judgments %}
+    <div class="card">
+        <div class="card-header">Court Orders &amp; Judgments</div>
+        <div class="table-responsive">
+            <table>
+                <thead><tr><th>Date</th><th>Outcome</th><th>Judge</th><th>Summary</th></tr></thead>
+                <tbody>
+                    {% for jg in judgments %}
+                    <tr>
+                        <td class="tabular">{{ jg.verdict_date }}</td>
+                        <td><span class="badge badge-closed">{{ jg.outcome }}</span></td>
+                        <td>{{ jg.judge_name }}</td>
+                        <td>{{ jg.summary }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="card">
+        <div class="card-header">Case Activity Timeline</div>
+        {% if status_history %}
+        <div class="timeline">
+            {% for log in status_history %}
+            <div class="timeline-item">
+                <div class="timeline-date tabular">{{ log.update_date }}</div>
+                <div><span class="badge badge-progress">{{ log.status }}</span> {{ log.remarks or '' }}</div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-muted">No status updates recorded yet.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Judiciary ERP{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</head>
+<body>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="toast-stack no-print">
+        {% for category, message in messages %}
+        <div class="toast toast-{{ category }}">
+            <span>{{ message }}</span>
+            <button type="button" class="toast-close" onclick="this.parentElement.remove()">&times;</button>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    {% endwith %}
+
+    {% if session.get('user_id') %}
+    <div class="app-shell">
+        <aside class="sidebar no-print" id="sidebar">
+            <div class="sidebar-brand">⚖️ Judiciary <span>ERP</span></div>
+            <div class="sidebar-role">{{ session.get('role') }} Workspace</div>
+
+            <nav class="sidebar-nav">
+                {% set ep = request.endpoint or '' %}
+                {% if session.get('role') == 'Admin' %}
+                    <a href="{{ url_for('admin.dashboard') }}" class="{% if ep == 'admin.dashboard' %}active{% endif %}">Dashboard</a>
+                    <a href="{{ url_for('admin.audit_log') }}" class="{% if ep == 'admin.audit_log' %}active{% endif %}">Activity Log</a>
+                    <a href="{{ url_for('reports.analytics') }}" class="{% if ep == 'reports.analytics' %}active{% endif %}">Analytics</a>
+                {% elif session.get('role') == 'Clerk' %}
+                    <a href="{{ url_for('clerk.dashboard') }}" class="{% if ep in ('clerk.dashboard', 'clerk.case_details') %}active{% endif %}">Cases</a>
+                    <a href="{{ url_for('clerk.cause_list') }}" class="{% if ep == 'clerk.cause_list' %}active{% endif %}">Cause List</a>
+                    <a href="{{ url_for('reports.analytics') }}" class="{% if ep == 'reports.analytics' %}active{% endif %}">Analytics</a>
+                {% elif session.get('role') == 'Judge' %}
+                    <a href="{{ url_for('judge.dashboard') }}" class="{% if ep == 'judge.dashboard' %}active{% endif %}">My Bench</a>
+                    <a href="{{ url_for('reports.analytics') }}" class="{% if ep == 'reports.analytics' %}active{% endif %}">Analytics</a>
+                {% elif session.get('role') == 'Lawyer' %}
+                    <a href="{{ url_for('lawyer.dashboard') }}" class="{% if ep == 'lawyer.dashboard' %}active{% endif %}">My Cases</a>
+                    <a href="{{ url_for('reports.analytics') }}" class="{% if ep == 'reports.analytics' %}active{% endif %}">Analytics</a>
+                {% elif session.get('role') == 'Party' %}
+                    <a href="{{ url_for('party.dashboard') }}" class="{% if ep == 'party.dashboard' %}active{% endif %}">My Cases</a>
+                {% endif %}
+
+                <a href="{{ url_for('auth.change_password') }}" class="{% if ep == 'auth.change_password' %}active{% endif %}">Change Password</a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <a href="{{ url_for('auth.logout') }}" class="btn-logout">Sign Out</a>
+            </div>
+        </aside>
+
+        <div class="main-area">
+            <header class="topbar no-print">
+                <div class="topbar-left">
+                    <button type="button" class="menu-toggle" onclick="toggleSidebar()">☰</button>
+                    <div class="breadcrumb">{% block breadcrumb %}{{ session.get('role') }} Portal{% endblock %}</div>
+                </div>
+                <div class="topbar-right">
+                    <button type="button" class="theme-btn" onclick="toggleTheme()">Theme</button>
+                    <div class="user-pill">
+                        <span class="avatar">{{ (session.get('username') or 'U')[:2] }}</span>
+                        <span>{{ session.get('username') }}</span>
+                    </div>
+                </div>
+            </header>
+
+            <main class="container">
+                {% block content %}{% endblock %}
+            </main>
+        </div>
+    </div>
+    {% else %}
+    <main class="container">
+        {% block guest_content %}{% endblock %}
+    </main>
+    {% endif %}
+
+</body>
+</html>

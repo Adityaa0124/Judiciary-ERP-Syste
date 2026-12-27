@@ -1,0 +1,215 @@
+{% extends 'base.html' %}
+{% block title %}Admin Dashboard — Judiciary ERP{% endblock %}
+{% block breadcrumb %}Admin / Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Admin Overview</h1>
+        <p class="page-subtitle">Manage court staff, client accounts, and system access</p>
+    </div>
+    <div style="display:flex; gap:0.5rem;">
+        <a href="{{ url_for('admin.audit_log') }}" class="btn btn-warning btn-sm">Activity Log</a>
+        <button type="button" class="btn btn-primary btn-sm" onclick="openModal('addUserModal')">+ Add User</button>
+    </div>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card"><div class="stat-value">{{ judges }}</div><div class="stat-label">Judges</div></div>
+    <div class="stat-card"><div class="stat-value">{{ clerks }}</div><div class="stat-label">Clerks</div></div>
+    <div class="stat-card"><div class="stat-value">{{ lawyers }}</div><div class="stat-label">Lawyers</div></div>
+    <div class="stat-card"><div class="stat-value">{{ parties }}</div><div class="stat-label">Parties / Clients</div></div>
+    <div class="stat-card"><div class="stat-value">{{ cases }}</div><div class="stat-label">Total Cases</div></div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <span>User Accounts ({{ users|length }})</span>
+    </div>
+    <div class="table-responsive">
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Username</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th>Manage Access</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for user in users %}
+                <tr>
+                    <td class="tabular">#{{ user.user_id }}</td>
+                    <td><strong>{{ user.username }}</strong></td>
+                    <td><span class="badge badge-progress">{{ user.role }}</span></td>
+                    <td>
+                        {% if user.is_active %}
+                        <span class="badge badge-completed">Active</span>
+                        {% else %}
+                        <span class="badge badge-pending">Inactive</span>
+                        {% endif %}
+                    </td>
+                    <td style="display:flex; gap:0.4rem; flex-wrap:wrap; align-items:center;">
+                        <form method="POST" action="{{ url_for('admin.reset_password', user_id=user.user_id) }}" style="display:flex; gap:0.3rem; align-items:center;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="password" name="new_password" class="form-control" placeholder="New password" minlength="6" style="width:130px; padding:0.28rem 0.5rem;" required>
+                            <button type="submit" class="btn btn-primary btn-sm">Reset PW</button>
+                        </form>
+                        {% if user.user_id != session.get('user_id') %}
+                        <form method="POST" action="{{ url_for('admin.toggle_user', user_id=user.user_id) }}"
+                              onsubmit="return confirm('Change active status for {{ user.username }}?');" style="display:inline;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-sm {% if user.is_active %}btn-warning{% else %}btn-success{% endif %}">
+                                {{ 'Deactivate' if user.is_active else 'Activate' }}
+                            </button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr><td colspan="5" class="text-center text-muted">No users found.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Add User Modal -->
+<div class="modal-backdrop" id="addUserModal">
+    <div class="modal-box">
+        <div class="modal-header">
+            <h3>Add New User Account</h3>
+            <button type="button" class="toast-close" onclick="closeModal('addUserModal')">&times;</button>
+        </div>
+        <form method="POST" action="{{ url_for('admin.register_user') }}" autocomplete="off">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="full_name">Full Name</label>
+                    <input type="text" id="full_name" name="full_name" class="form-control" required>
+                </div>
+                <div class="form-group">
+                    <label for="role">Role</label>
+                    <select id="role" name="role" class="form-control" required onchange="toggleRoleFields(this.value)">
+                        <option value="">— Select Role —</option>
+                        <option value="Judge">Judge</option>
+                        <option value="Clerk">Clerk</option>
+                        <option value="Lawyer">Lawyer</option>
+                        <option value="Party">Party</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="username">Username</label>
+                    <input type="text" id="username" name="username" class="form-control" autocomplete="off" required>
+                </div>
+                <div class="form-group">
+                    <label for="admin_new_pw">Password (min 6 chars)</label>
+                    <input type="password" id="admin_new_pw" name="password" class="form-control" autocomplete="new-password" required minlength="6">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="email">Email</label>
+                    <input type="email" id="email" name="email" class="form-control" required placeholder="name@example.com">
+                </div>
+                <div class="form-group">
+                    <label for="phone">Phone (10-15 digits)</label>
+                    <input type="text" id="phone" name="phone" class="form-control" required pattern="[0-9]{10,15}" placeholder="9876543210">
+                </div>
+            </div>
+
+            <div id="judge-fields" style="display:none;">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="designation">Designation</label>
+                        <select id="designation" name="designation" class="form-control">
+                            <option value="District Judge">District Judge</option>
+                            <option value="Additional District Judge">Additional District Judge</option>
+                            <option value="Chief Judicial Magistrate">Chief Judicial Magistrate</option>
+                            <option value="Civil Judge">Civil Judge</option>
+                            <option value="Magistrate">Magistrate</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="court_name">Court Name</label>
+                        <input type="text" id="court_name" name="court_name" class="form-control" value="Delhi District Court">
+                    </div>
+                </div>
+            </div>
+
+            <div id="clerk-fields" style="display:none;">
+                <div class="form-group">
+                    <label for="department">Department</label>
+                    <select id="department" name="department" class="form-control">
+                        <option value="Civil">Civil</option>
+                        <option value="Criminal">Criminal</option>
+                        <option value="Family">Family</option>
+                        <option value="Administrative">Administrative</option>
+                        <option value="Registration">Registration</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="lawyer-fields" style="display:none;">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="bar_number">Bar Council Number</label>
+                        <input type="text" id="bar_number" name="bar_number" class="form-control" placeholder="BAR/DL/2026/00001">
+                    </div>
+                    <div class="form-group">
+                        <label for="specialization">Specialization</label>
+                        <select id="specialization" name="specialization" class="form-control">
+                            <option value="Civil Law">Civil Law</option>
+                            <option value="Criminal Law">Criminal Law</option>
+                            <option value="Family Law">Family Law</option>
+                            <option value="Corporate Law">Corporate Law</option>
+                            <option value="Tax Law">Tax Law</option>
+                            <option value="Constitutional Law">Constitutional Law</option>
+                            <option value="Labor Law">Labor Law</option>
+                            <option value="Property Law">Property Law</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div id="party-fields" style="display:none;">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="party_type">Party Type</label>
+                        <select id="party_type" name="party_type" class="form-control">
+                            <option value="Plaintiff">Plaintiff</option>
+                            <option value="Defendant">Defendant</option>
+                            <option value="Petitioner">Petitioner</option>
+                            <option value="Respondent">Respondent</option>
+                            <option value="Witness">Witness</option>
+                            <option value="Complainant">Complainant</option>
+                            <option value="Accused">Accused</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="address">Address</label>
+                        <input type="text" id="address" name="address" class="form-control" placeholder="Full address">
+                    </div>
+                </div>
+            </div>
+
+            <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:0.5rem;">
+                <button type="button" class="btn btn-warning" onclick="closeModal('addUserModal')">Cancel</button>
+                <button type="submit" class="btn btn-primary">Create Account</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function toggleRoleFields(role) {
+    document.getElementById('judge-fields').style.display  = role === 'Judge'  ? 'block' : 'none';
+    document.getElementById('clerk-fields').style.display  = role === 'Clerk'  ? 'block' : 'none';
+    document.getElementById('lawyer-fields').style.display = role === 'Lawyer' ? 'block' : 'none';
+    document.getElementById('party-fields').style.display  = role === 'Party'  ? 'block' : 'none';
+}
+</script>
+{% endblock %}
